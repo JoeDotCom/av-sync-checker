@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Sync Generator</title>
+<style>
+  :root {
+    --bg: #000;
+    --panel: #111418;
+    --line: #262b33;
+    --text: #e8ecf1;
+    --muted: #8b95a3;
+    --accent: #ffcc00;
+    --warn: #ff7a59;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  [hidden] { display: none !important; }
+
+  /* ---------- setup screen ---------- */
+  #setup {
+    max-width: 520px; margin: 0 auto;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 22px; margin: 4px 0 2px; letter-spacing: .02em; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+  #startBtn {
+    display: block; width: 100%; padding: 22px; margin: 8px 0 18px;
+    font-size: 22px; font-weight: 700; letter-spacing: .04em;
+    color: #000; background: var(--accent); border: 0; border-radius: 14px;
+  }
+  #startBtn:active { transform: scale(.98); }
+  .tips {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; font-size: 14px; color: var(--muted); margin-bottom: 16px;
+  }
+  .tips b { color: var(--text); }
+  .tips ul { margin: 6px 0 0; padding-left: 18px; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px; }
+  summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 110px; gap: 10px 12px; align-items: center; padding: 6px 0 14px; }
+  .grid label { font-size: 14px; }
+  .grid small { display: block; color: var(--muted); font-size: 12px; }
+  .grid input {
+    width: 100%; padding: 8px; font-size: 16px; text-align: right;
+    color: var(--text); background: #000; border: 1px solid var(--line); border-radius: 8px;
+  }
+  .row-btns { display: flex; gap: 10px; padding-bottom: 12px; }
+  .row-btns button {
+    flex: 1; padding: 10px; font-size: 14px; color: var(--text);
+    background: transparent; border: 1px solid var(--line); border-radius: 8px;
+  }
+
+  /* ---------- run screen ---------- */
+  #run { position: fixed; inset: 0; background: #000; overflow: hidden; touch-action: manipulation; }
+  #run.on { background: #fff; }
+  #clock, #seq, #mark {
+    position: absolute; left: 0; right: 0; text-align: center;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  /* Dim grey so the always-on text barely moves the analyzer's brightness reading */
+  #clock { top: 8%; font-size: min(22vw, 18vh); font-weight: 700; color: #3a3a3a; }
+  #seq   { bottom: 9%; font-size: min(11vw, 9vh); color: #3a3a3a; }
+  #mark  { top: 42%; font-size: min(14vw, 12vh); font-weight: 800; color: #3a3a3a; letter-spacing: .1em; }
+  #run.on #clock, #run.on #seq, #run.on #mark { color: #000; }
+
+  #overlay {
+    position: absolute; left: 12px; right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    background: rgba(17,20,24,.96); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 14px; color: var(--text); font-size: 13px;
+  }
+  #overlay pre { margin: 0 0 10px; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; }
+  #overlay .btns { display: flex; gap: 10px; }
+  #overlay button {
+    flex: 1; padding: 14px; font-size: 16px; font-weight: 600; border-radius: 10px; border: 0;
+  }
+  #stopBtn { background: var(--warn); color: #000; }
+  #hideBtn { background: #2a3038; color: var(--text); }
+  #warn {
+    position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px;
+    text-align: center; font-size: 13px; color: var(--warn); pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<section id="setup">
+  <h1>Sync Generator</h1>
+  <p class="sub">Flash + beep reference for checking camera and audio sync.</p>
+
+  <button id="startBtn">START</button>
+
+  <div class="tips">
+    <b>Before you start</b>
+    <ul>
+      <li>Brightness all the way up; turn off auto-brightness, Night Shift and True Tone.</li>
+      <li>Volume up. On iPhone, also flip the ring/silent switch to ring.</li>
+      <li>Hold the screen where every camera can see it, and the speaker close to a stage mic.</li>
+      <li>Tap the screen while running for stats and Stop.</li>
+    </ul>
+  </div>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <div class="grid">
+      <label for="periodMs">Interval<small>ms between events</small></label><input id="periodMs" type="number" inputmode="numeric" step="100" min="500">
+      <label for="flashMs">Flash length<small>ms the screen stays white</small></label><input id="flashMs" type="number" inputmode="numeric" step="10" min="20">
+      <label for="toneMs">Beep length<small>ms</small></label><input id="toneMs" type="number" inputmode="numeric" step="10" min="20">
+      <label for="toneHz">Beep pitch<small>Hz</small></label><input id="toneHz" type="number" inputmode="numeric" step="50" min="200">
+      <label for="markerHz">Marker pitch<small>Hz, every Nth event</small></label><input id="markerHz" type="number" inputmode="numeric" step="50" min="200">
+      <label for="markerEvery">Marker every<small>events (0 = off)</small></label><input id="markerEvery" type="number" inputmode="numeric" step="1" min="0">
+      <label for="volume">Volume<small>0 to 1</small></label><input id="volume" type="number" inputmode="decimal" step="0.05" min="0" max="1">
+      <label for="avTrimMs">AV trim<small>ms; + makes the beep later than the flash. From calibration.</small></label><input id="avTrimMs" type="number" inputmode="numeric" step="1">
+      <label for="leadFrames">Display lead<small>frames from draw to screen</small></label><input id="leadFrames" type="number" inputmode="decimal" step="0.5" min="0">
+    </div>
+    <div class="row-btns"><button id="resetBtn" type="button">Reset to defaults</button></div>
+  </details>
+</section>
+
+<section id="run" hidden>
+  <div id="clock">0.00</div>
+  <div id="mark"></div>
+  <div id="seq"></div>
+  <div id="warn"></div>
+  <div id="overlay" hidden>
+    <pre id="stats"></pre>
+    <div class="btns">
+      <button id="hideBtn" type="button">Hide</button>
+      <button id="stopBtn" type="button">Stop</button>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- settings ----------
+  const DEFAULTS = {
+    periodMs: 2000,   // must be well over the largest expected offset
+    flashMs: 100,     // ~3 frames at 30p, 6 at 60p
+    toneMs: 100,
+    toneHz: 1000,
+    markerHz: 2000,
+    markerEvery: 5,
+    volume: 0.9,
+    avTrimMs: 0,      // per-device correction found during calibration
+    leadFrames: 1     // rAF frame time -> photons, roughly one refresh
+  };
+  const KEY = 'avsync.generator.v1';
+  let S = { ...DEFAULTS };
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+
+  const $ = id => document.getElementById(id);
+  const fields = Object.keys(DEFAULTS);
+  function fillForm() { for (const f of fields) $(f).value = S[f]; }
+  function readForm() {
+    for (const f of fields) {
+      const v = parseFloat($(f).value);
+      S[f] = Number.isFinite(v) ? v : DEFAULTS[f];
+    }
+    S.periodMs = Math.max(500, S.periodMs);
+    S.flashMs = Math.min(Math.max(20, S.flashMs), S.periodMs / 2);
+    S.toneMs = Math.min(Math.max(20, S.toneMs), S.periodMs / 2);
+    S.volume = Math.min(Math.max(0, S.volume), 1);
+    S.markerEvery = Math.max(0, Math.round(S.markerEvery));
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+  fillForm();
+  $('resetBtn').onclick = () => { S = { ...DEFAULTS }; fillForm(); try { localStorage.removeItem(KEY); } catch (e) {} };
+
+  // ---------- state ----------
+  let ctx = null, wakeLock = null, running = false;
+  let t0 = 0;               // performance.now() time of event #0
+  let nextToSchedule = 0;   // next event index whose beep is not yet scheduled
+  let schedTimer = 0, rafId = 0;
+  let lastTs = 0, frameDt = 1000 / 60, frameCount = 0;
+  const flashAt = new Map();   // event index -> predicted on-glass time of its flash frame
+  let clockPath = '?';
+  let lastClock = '', lastSeq = '', lastMark = '', lastOn = false;
+  const log = [];           // debug: {k, flashOn (rAF ts), toneAt (perf ms target)}
+  window.__avsync = { log, S: () => S };
+
+  const isMarker = k => S.markerEvery > 0 && k % S.markerEvery === 0;
+  const eventTime = k => t0 + k * S.periodMs;
+
+  // ---------- audio ----------
+  // Map a performance.now() time to the AudioContext time whose samples
+  // leave the speaker at that moment. getOutputTimestamp() includes the
+  // output latency the browser knows about; calibration takes care of the rest.
+  function perfToCtx(T) {
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime > 0 && ts.contextTime > 0) {
+      clockPath = 'outputTimestamp';
+      return ts.contextTime + (T - ts.performanceTime) / 1000;
+    }
+    clockPath = 'currentTime-latency';
+    const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    return ctx.currentTime + (T - performance.now()) / 1000 - lat;
+  }
+
+  function playTone(when, hz) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    const dur = S.toneMs / 1000;
+    osc.type = 'sine';
+    osc.frequency.value = hz;
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(S.volume, when + 0.001);   // 1 ms ramp: sharp onset, no click
+    g.gain.setValueAtTime(S.volume, when + dur - 0.003);
+    g.gain.linearRampToValueAtTime(0, when + dur);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(when);
+    osc.stop(when + dur + 0.02);
+  }
+
+  // Snap each event to the display frame that will show it, then aim the beep
+  // at that frame's on-glass time. This removes up to half a frame of random
+  // flash-vs-beep error that would otherwise change from session to session.
+  function scheduler() {
+    if (frameCount < 10) return;   // need a measured refresh rate and vsync phase first
+    const now = performance.now();
+    const lead = S.leadFrames * frameDt;
+    while (eventTime(nextToSchedule) < now + 400) {
+      const k = nextToSchedule++;
+      const n = Math.round((eventTime(k) - lead - lastTs) / frameDt);
+      const Tf = lastTs + n * frameDt + lead;   // predicted on-glass time of the flash frame
+      flashAt.set(k, Tf);
+      const T = Tf + S.avTrimMs;
+      const when = perfToCtx(T);
+      if (when > ctx.currentTime + 0.01) {
+        playTone(when, isMarker(k) ? S.markerHz : S.toneHz);
+        log.push({ k, toneAt: T });
+      }
+      for (const old of flashAt.keys()) if (old < k - 2) flashAt.delete(old);
+    }
+  }
+
+  async function unlockAudio() {
+    // iOS 16.4+: play Web Audio even with the ring/silent switch on silent
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    try { await ctx.resume(); } catch (e) {}
+    const buf = ctx.createBuffer(1, 1, ctx.sampleRate);   // silent tick wakes the output on iOS
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(ctx.destination); src.start();
+  }
+
+  // ---------- video ----------
+  const runEl = $('run'), clockEl = $('clock'), seqEl = $('seq'), markEl = $('mark');
+
+  function frame(ts) {
+    if (!running) return;
+    if (lastTs) {
+      const d = ts - lastTs;
+      if (d > 4 && d < 100) frameDt = frameDt * 0.95 + d * 0.05;
+    }
+    lastTs = ts;
+    frameCount++;
+
+    // Estimated moment this frame reaches the glass
+    const tDisp = ts + S.leadFrames * frameDt;
+    const half = frameDt / 2;
+    const k = Math.floor((tDisp - t0 + half) / S.periodMs);
+    const phase = tDisp - eventTime(k);
+    // Flash on the exact frame the beep was aimed at (see scheduler)
+    const Tf = flashAt.get(k);
+    const on = Tf !== undefined && tDisp >= Tf - half && tDisp < Tf - half + S.flashMs;
+
+    if (on !== lastOn) {
+      runEl.classList.toggle('on', on);
+      if (on) {
+        const rec = log.find(r => r.k === k);
+        if (rec) rec.flashOn = tDisp;
+      }
+      lastOn = on;
+    }
+
+    // Running clock (seconds, mod 10). In a frozen multiview, the difference
+    // between two tiles' readings is their latency difference; lower = later.
+    const c = (((tDisp - t0) % 10000) + 10000) % 10000 / 1000;
+    const cs = c.toFixed(2);
+    if (cs !== lastClock) { clockEl.textContent = cs; lastClock = cs; }
+
+    const ks = k >= 0 ? '#' + k : '';
+    if (ks !== lastSeq) { seqEl.textContent = ks; lastSeq = ks; }
+    const ms = k >= 0 && isMarker(k) && phase < S.periodMs / 2 ? 'MARK' : '';
+    if (ms !== lastMark) { markEl.textContent = ms; lastMark = ms; }
+
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ---------- wake lock / visibility ----------
+  async function grabWakeLock() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }
+    catch (e) { setWarn('Screen may sleep (wake lock unavailable)'); }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && running) grabWakeLock();
+  });
+  function setWarn(t) { $('warn').textContent = t; }
+
+  // ---------- start / stop ----------
+  $('startBtn').onclick = async () => {
+    readForm();
+    await unlockAudio();
+    $('setup').hidden = true;
+    runEl.hidden = false;
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch (e) {}
+    await grabWakeLock();
+    if (ctx.state !== 'running') setWarn('Audio is blocked; tap Stop and try again');
+
+    log.length = 0;
+    t0 = performance.now() + 1000;   // first event one second after start
+    nextToSchedule = 0;
+    lastTs = 0; frameCount = 0; flashAt.clear();
+    lastOn = false; lastClock = lastSeq = lastMark = '';
+    running = true;
+    schedTimer = setInterval(scheduler, 25);
+    scheduler();
+    rafId = requestAnimationFrame(frame);
+  };
+
+  function stop() {
+    running = false;
+    clearInterval(schedTimer);
+    cancelAnimationFrame(rafId);
+    try { ctx && ctx.close(); } catch (e) {}
+    ctx = null;
+    try { wakeLock && wakeLock.release(); } catch (e) {}
+    wakeLock = null;
+    try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {}
+    runEl.classList.remove('on');
+    runEl.hidden = true;
+    $('overlay').hidden = true;
+    setWarn('');
+    $('setup').hidden = false;
+  }
+
+  // ---------- overlay ----------
+  let statsTimer = 0;
+  function showStats() {
+    if (!ctx) return;
+    const hz = (1000 / frameDt).toFixed(1);
+    $('stats').textContent =
+      `display   ${hz} Hz (${frameDt.toFixed(2)} ms/frame)\n` +
+      `audio     ${ctx.sampleRate} Hz, ${ctx.state}\n` +
+      `latency   base ${((ctx.baseLatency || 0) * 1000).toFixed(1)} ms, output ${((ctx.outputLatency || 0) * 1000).toFixed(1)} ms\n` +
+      `clock     ${clockPath}\n` +
+      `wakeLock  ${wakeLock ? 'held' : 'none'}\n` +
+      `interval  ${S.periodMs} ms, flash ${S.flashMs} ms, trim ${S.avTrimMs} ms`;
+  }
+  runEl.addEventListener('click', e => {
+    if (e.target.closest('#overlay')) return;
+    const ov = $('overlay');
+    ov.hidden = !ov.hidden;
+    clearInterval(statsTimer);
+    if (!ov.hidden) { showStats(); statsTimer = setInterval(showStats, 500); }
+  });
+  $('hideBtn').onclick = () => { $('overlay').hidden = true; clearInterval(statsTimer); };
+  $('stopBtn').onclick = () => { clearInterval(statsTimer); stop(); };
+})();
+</script>
+</body>
+</html>
