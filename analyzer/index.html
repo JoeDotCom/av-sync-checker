@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Sync Analyzer</title>
+<style>
+  :root {
+    --bg: #07090c; --panel: #111418; --line: #262b33; --text: #e8ecf1; --muted: #8b95a3;
+    --accent: #ffcc00; --good: #4ade80; --warn: #ff7a59; --audio: #60a5fa;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  main { max-width: 760px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  h1 { font-size: 22px; margin: 0; }
+  a { color: var(--accent); }
+  h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+  button {
+    padding: 11px 14px; font-size: 15px; font-weight: 600; border-radius: 10px;
+    border: 1px solid var(--line); background: #1b2027; color: var(--text);
+  }
+  button.primary { background: var(--accent); color: #000; border: 0; }
+  button:disabled { opacity: .45; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row > * { flex: 0 0 auto; }
+  .grow { flex: 1 1 auto !important; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+  #viewWrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; touch-action: manipulation; }
+  #vid, #ov { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #vid { object-fit: fill; }
+  #placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; text-align: center; padding: 16px; }
+  input[type=range] { width: 140px; }
+
+  #meters { display: grid; gap: 6px; }
+  .meter { display: grid; grid-template-columns: 70px 1fr 64px; gap: 8px; align-items: center; font-size: 13px; }
+  .bar { height: 10px; background: #000; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--muted); }
+  .bar.lit > i { background: var(--accent); }
+  .meter .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  #status { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; margin-top: 10px; }
+
+  #reco { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: 10px; }
+  .card { background: #0b0e12; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 13px; color: var(--muted); }
+  .card .big { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+  .card .sm { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card.audio .big { color: var(--audio); }
+  .card.ref .big { color: var(--good); }
+  #recoNote { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-top: 10px; }
+  th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px; margin: 12px 0; }
+  summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: 1fr 110px; gap: 10px 12px; align-items: center; padding: 4px 0 14px; }
+  .grid small { display: block; color: var(--muted); font-size: 12px; }
+  .grid input, .grid select {
+    width: 100%; padding: 8px; font-size: 16px; text-align: right; color: var(--text);
+    background: #000; border: 1px solid var(--line); border-radius: 8px;
+  }
+  .cal { display: grid; gap: 10px; padding-bottom: 14px; }
+  .cal p { margin: 0; font-size: 13px; color: var(--muted); }
+  #log { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); max-height: 260px; overflow: auto; margin: 0 0 12px; white-space: pre; }
+  .err { color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sync Analyzer</h1>
+    <a href="../generator/">Generator</a>
+  </header>
+
+  <div id="viewWrap">
+    <video id="vid" playsinline muted autoplay></video>
+    <canvas id="ov"></canvas>
+    <div id="placeholder">Point this phone at the vMix multiview (or straight at the generator to calibrate), then start.</div>
+  </div>
+
+  <div class="row" style="margin-top:10px">
+    <button id="camBtn" class="primary">Start camera + mic</button>
+    <label class="row grow" style="gap:6px;font-size:13px;color:var(--muted)">Box size <input id="boxSize" type="range" min="3" max="60" value="12"></label>
+    <button id="clearBoxes">Clear boxes</button>
+  </div>
+  <p class="hint">Tap the picture to drop a box on the generator screen in each camera tile, in order: Cam 1, Cam 2… Tap a box to remove it. Keep the tiles in one row on the monitor if you can.</p>
+  <p id="err" class="hint err"></p>
+
+  <section class="panel">
+    <h2>Live</h2>
+    <div id="meters"></div>
+    <div id="status"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Add in vMix</h2>
+    <div id="reco"><div class="card"><div class="k">Waiting</div><div class="sm">Add boxes and let a few flashes go by.</div></div></div>
+    <p id="recoNote"></p>
+    <div class="scroll"><table id="tbl"></table></div>
+    <div class="row" style="margin-top:12px">
+      <button id="resetStats">Reset results</button>
+      <button id="dlCsv">Download CSV</button>
+    </div>
+  </section>
+
+  <details id="calib">
+    <summary>Calibration</summary>
+    <div class="cal">
+      <p><b>Device pair:</b> point this phone straight at the generator phone, about 30 cm away, with one box on its screen. After 10 or more events, save. This removes both phones' own screen, speaker, camera and mic delays. Redo it if you change either phone or browser.</p>
+      <div class="row"><button id="calPairBtn">Save device pair</button><span id="calPairVal" class="hint" style="margin:0"></span></div>
+      <p><b>Room:</b> play the sync test clip in vMix, put one box on its tile, and let the audio come out of the control-room speakers. After 10 or more events, save. This removes the monitor and speaker delay. Redo it if the monitor or speakers change.</p>
+      <div class="row"><button id="calRoomBtn">Save room</button><span id="calRoomVal" class="hint" style="margin:0"></span></div>
+      <div class="row"><button id="calClear">Clear both</button></div>
+    </div>
+  </details>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <div class="grid">
+      <label for="vmixFps">vMix frame rate<small>for converting ms to frames</small></label>
+      <select id="vmixFps"><option>23.976</option><option>25</option><option>29.97</option><option>30</option><option>50</option><option>59.94</option><option>60</option></select>
+      <label for="periodMs">Interval<small>ms; match the generator</small></label><input id="periodMs" type="number" inputmode="numeric" step="100">
+      <label for="flashMs">Flash length<small>ms; match the generator</small></label><input id="flashMs" type="number" inputmode="numeric" step="10">
+      <label for="toneHz">Beep pitch<small>Hz</small></label><input id="toneHz" type="number" inputmode="numeric" step="50">
+      <label for="markerHz">Marker pitch<small>Hz</small></label><input id="markerHz" type="number" inputmode="numeric" step="50">
+      <label for="audioK">Beep sensitivity<small>times the noise floor; raise in loud rooms</small></label><input id="audioK" type="number" inputmode="decimal" step="1">
+      <label for="minJump">Flash threshold<small>brightness jump, 0–255</small></label><input id="minJump" type="number" inputmode="numeric" step="1">
+      <label for="calPairMs">Device pair cal<small>ms</small></label><input id="calPairMs" type="number" inputmode="decimal" step="0.1">
+      <label for="calRoomMs">Room cal<small>ms</small></label><input id="calRoomMs" type="number" inputmode="decimal" step="0.1">
+    </div>
+  </details>
+
+  <details>
+    <summary>Event log</summary>
+    <pre id="log"></pre>
+  </details>
+</main>
+
+<script>
+{
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  // ---------------- settings ----------------
+  const DEFAULTS = { vmixFps: 29.97, periodMs: 2000, flashMs: 100, toneHz: 1000, markerHz: 2000, audioK: 6, minJump: 20, calPairMs: 0, calRoomMs: 0 };
+  const KEY = 'avsync.analyzer.v1';
+  let S = { ...DEFAULTS };
+  try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  const fields = Object.keys(DEFAULTS);
+  for (const f of fields) {
+    $(f).value = S[f];
+    $(f).addEventListener('change', () => {
+      const v = parseFloat($(f).value);
+      S[f] = Number.isFinite(v) ? v : DEFAULTS[f];
+      save(); pushAudioCfg(); render();
+    });
+  }
+  const syncFields = () => { for (const f of fields) $(f).value = S[f]; };
+
+  // ---------------- state ----------------
+  const vid = $('vid'), ov = $('ov'), octx = ov.getContext('2d');
+  const work = document.createElement('canvas');
+  const wctx = work.getContext('2d', { willReadFrequently: true });
+  let stream = null, actx = null, node = null, running = false, wakeLock = null;
+  let AW = 320, AH = 180, vidAspect = 16 / 9;
+  let frameDt = 33.3, lastFrameT = 0, lastPresented = 0, dropped = 0, timeSrc = '-', audioPath = '-';
+  let audioLevel = 0, audioFloor = 0;
+  const rois = [];          // {x,y,w,h} in 0..1 of the video frame, plus .d detector state and .L
+  const events = [];        // every detected event, for the CSV
+  const pending = [];       // clusters still collecting
+  let clusters = [];        // finished clusters
+  let mismatches = 0;
+
+  // ---------------- audio onset detector (AudioWorklet) ----------------
+  // Demodulates the mic at the beep and marker pitches (I/Q + 2-pole low-pass),
+  // triggers on envelope above k x noise floor, then backs up to the 50% point
+  // of the rise for a sub-sample onset time. Needs ~25 ms of steady tone to count.
+  const WORKLET = `
+  class Onset extends AudioWorkletProcessor {
+    constructor(o) {
+      super();
+      this.N = 1 << 15; this.e1 = new Float32Array(this.N); this.e2 = new Float32Array(this.N);
+      this.c1 = 1; this.s1 = 0; this.c2 = 1; this.s2 = 0;
+      this.i1 = this.q1 = this.j1 = this.r1 = 0; this.i2 = this.q2 = this.j2 = this.r2 = 0;
+      this.floor = 1e-3; this.trig = -1; this.last = -1e12; this.lvl = 0; this.lvlAt = 0;
+      this.cfg(o.processorOptions);
+      this.port.onmessage = e => this.cfg(e.data);
+    }
+    cfg(p) {
+      const sr = sampleRate;
+      this.cw1 = Math.cos(2 * Math.PI * p.f1 / sr); this.sw1 = Math.sin(2 * Math.PI * p.f1 / sr);
+      this.cw2 = Math.cos(2 * Math.PI * p.f2 / sr); this.sw2 = Math.sin(2 * Math.PI * p.f2 / sr);
+      this.a = 1 - Math.exp(-1 / (0.0005 * sr));
+      this.b = 1 - Math.exp(-1 / (0.5 * sr));
+      this.k = p.k; this.minAbs = 0.002;
+      this.refr = Math.round(p.refractoryMs / 1000 * sr);
+      this.hold = Math.round(0.03 * sr); this.pre = Math.round(0.01 * sr);
+      this.sus0 = Math.round(0.006 * sr); this.sus1 = Math.round(0.025 * sr);
+    }
+    finish(f) {
+      const N1 = this.N - 1, start = this.trig - this.pre;
+      let p1 = 0, p2 = 0;
+      for (let g = start; g <= f; g++) { const i = g & N1; if (this.e1[i] > p1) p1 = this.e1[i]; if (this.e2[i] > p2) p2 = this.e2[i]; }
+      const E = p2 > p1 ? this.e2 : this.e1, peak = Math.max(p1, p2), half = 0.5 * peak;
+      let on = this.trig;
+      for (let g = start; g <= f; g++) if (E[g & N1] >= half) { on = g; break; }
+      let s = 0, c = 0;
+      for (let g = on + this.sus0; g <= Math.min(on + this.sus1, f); g++) { s += E[g & N1]; c++; }
+      if (c > 0 && s / c > 0.4 * peak) {
+        const eA = E[(on - 1) & N1], eB = E[on & N1];
+        const frac = eB > eA ? Math.min(1, Math.max(0, (half - eA) / (eB - eA))) : 0;
+        this.port.postMessage({ type: 'onset', frame: on - 1 + frac, marker: p2 > p1, peak, floor: this.floor });
+        this.last = on;
+      } else {
+        this.last = f - this.refr + Math.round(0.05 * sampleRate);   // brief lockout after a blip
+      }
+      this.trig = -1;
+    }
+    process(inputs) {
+      const x = inputs[0] && inputs[0][0];
+      if (!x) return true;
+      const N1 = this.N - 1, a = this.a, base = currentFrame;
+      for (let i = 0; i < x.length; i++) {
+        const v = x[i], f = base + i;
+        let t = this.c1 * this.cw1 - this.s1 * this.sw1; this.s1 = this.s1 * this.cw1 + this.c1 * this.sw1; this.c1 = t;
+        t = this.c2 * this.cw2 - this.s2 * this.sw2; this.s2 = this.s2 * this.cw2 + this.c2 * this.sw2; this.c2 = t;
+        this.i1 += a * (v * this.c1 - this.i1); this.j1 += a * (this.i1 - this.j1);
+        this.q1 += a * (v * this.s1 - this.q1); this.r1 += a * (this.q1 - this.r1);
+        this.i2 += a * (v * this.c2 - this.i2); this.j2 += a * (this.i2 - this.j2);
+        this.q2 += a * (v * this.s2 - this.q2); this.r2 += a * (this.q2 - this.r2);
+        const e1 = 2 * Math.sqrt(this.j1 * this.j1 + this.r1 * this.r1);
+        const e2 = 2 * Math.sqrt(this.j2 * this.j2 + this.r2 * this.r2);
+        this.e1[f & N1] = e1; this.e2[f & N1] = e2;
+        const e = e1 > e2 ? e1 : e2;
+        if (this.trig < 0) {
+          if (e > this.floor * this.k && e > this.minAbs && f - this.last > this.refr) this.trig = f;
+          else if (e < this.floor * this.k) { this.floor += this.b * (e - this.floor); if (this.floor < 1e-5) this.floor = 1e-5; }
+        } else if (f - this.trig >= this.hold) this.finish(f);
+        const av = v < 0 ? -v : v; if (av > this.lvl) this.lvl = av;
+      }
+      // renormalise the oscillators so rounding error can't build up
+      let m = 1 / Math.sqrt(this.c1 * this.c1 + this.s1 * this.s1); this.c1 *= m; this.s1 *= m;
+      m = 1 / Math.sqrt(this.c2 * this.c2 + this.s2 * this.s2); this.c2 *= m; this.s2 *= m;
+      if (base - this.lvlAt > sampleRate * 0.05) {
+        this.port.postMessage({ type: 'lvl', peak: this.lvl, floor: this.floor });
+        this.lvl = 0; this.lvlAt = base;
+      }
+      return true;
+    }
+  }
+  registerProcessor('onset', Onset);`;
+
+  const audioCfg = () => ({ f1: S.toneHz, f2: S.markerHz, k: S.audioK, refractoryMs: Math.min(500, S.periodMs / 3) });
+  function pushAudioCfg() { if (node) node.port.postMessage(audioCfg()); }
+
+  // Context time -> performance.now() time. getOutputTimestamp gives a matched pair of clocks;
+  // any constant offset (input/output latency) is removed by calibration.
+  function ctxToPerf(c) {
+    const ts = actx.getOutputTimestamp ? actx.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime > 0 && ts.contextTime > 0) { audioPath = 'outputTimestamp'; return ts.performanceTime + (c - ts.contextTime) * 1000; }
+    audioPath = 'currentTime';
+    return performance.now() - (actx.currentTime - c) * 1000;
+  }
+
+  async function startAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    actx = new AC({ latencyHint: 'interactive' });
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+    await actx.audioWorklet.addModule(url);
+    const src = actx.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(actx, 'onset', { processorOptions: audioCfg(), numberOfOutputs: 1, outputChannelCount: [1] });
+    const mute = actx.createGain(); mute.gain.value = 0;   // keeps the graph pulled without playing the mic
+    src.connect(node).connect(mute).connect(actx.destination);
+    node.port.onmessage = e => {
+      const d = e.data;
+      if (d.type === 'lvl') { audioLevel = d.peak; audioFloor = d.floor; }
+      else if (d.type === 'onset') addEvent({ src: 'A', t: ctxToPerf(d.frame / actx.sampleRate), marker: d.marker, amp: d.peak });
+    };
+    await actx.resume();
+  }
+
+  // ---------------- video flash detector ----------------
+  function lumaOf(px, r) {
+    const x0 = Math.max(0, Math.floor(r.x * AW)), x1 = Math.min(AW, Math.ceil((r.x + r.w) * AW));
+    const y0 = Math.max(0, Math.floor(r.y * AH)), y1 = Math.min(AH, Math.ceil((r.y + r.h) * AH));
+    let s = 0, n = 0;
+    for (let y = y0; y < y1; y++) {
+      let i = (y * AW + x0) * 4;
+      for (let x = x0; x < x1; x++, i += 4) { s += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; n++; }
+    }
+    return n ? s / n : 0;
+  }
+
+  // Rising edge with sub-frame interpolation: if the first lit frame is only partly bright,
+  // the flash started part-way through that frame's exposure.
+  function detect(r, idx, L, t) {
+    const d = r.d;
+    r.L = L;
+    if (d.dark == null) { d.dark = L; return; }
+    if (!d.lit) {
+      if (L - d.dark > Math.max(S.minJump, 0.35 * (d.amp || 0))) {
+        d.lit = true; d.litStart = t; d.peak = L; d.pend = { t, L }; d.onset = null;
+      } else d.dark += (L - d.dark) * 0.15;
+      return;
+    }
+    d.peak = Math.max(d.peak, L);
+    if (d.pend && t > d.pend.t) {
+      const amp = d.peak - d.dark;
+      const f = amp > 0 ? Math.min(1, Math.max(0, (d.pend.L - d.dark) / amp)) : 1;
+      d.onset = d.pend.t - f * frameDt; d.amp = amp; d.pend = null;
+    }
+    if (L < d.dark + 0.5 * (d.peak - d.dark)) {
+      if (d.pend) { d.onset = d.pend.t - frameDt; d.pend = null; }
+      const dur = t - d.litStart;
+      d.lit = false;
+      if (d.onset != null) addEvent({ src: 'V' + (idx + 1), t: d.onset, marker: dur > 2 * S.flashMs, dur });
+    } else if (t - d.litStart > 1500) {
+      d.lit = false; d.dark = L; d.pend = null; d.onset = null;   // stayed bright: scene change, re-baseline
+    }
+  }
+
+  function onFrame(now, md) {
+    if (!running) return;
+    let t = now;
+    if (md && md.captureTime && Math.abs(md.captureTime - now) < 1000) { t = md.captureTime; timeSrc = 'captureTime'; }
+    else if (md && md.presentationTime) { t = md.presentationTime; timeSrc = 'presentationTime'; }
+    else timeSrc = md ? 'callback' : 'rAF (no rVFC)';
+    if (lastFrameT) { const dd = t - lastFrameT; if (dd > 3 && dd < 200) frameDt = frameDt * 0.9 + dd * 0.1; }
+    if (md && md.presentedFrames) {
+      if (lastPresented && md.presentedFrames - lastPresented > 1) dropped += md.presentedFrames - lastPresented - 1;
+      lastPresented = md.presentedFrames;
+    }
+    lastFrameT = t;
+    if (rois.length) {
+      wctx.drawImage(vid, 0, 0, AW, AH);
+      const px = wctx.getImageData(0, 0, AW, AH).data;
+      rois.forEach((r, i) => detect(r, i, lumaOf(px, r), t));
+    }
+    drawOverlay();
+    schedule();
+  }
+  function schedule() {
+    if (!running) return;
+    if ('requestVideoFrameCallback' in vid) vid.requestVideoFrameCallback(onFrame);
+    else requestAnimationFrame(n => onFrame(n, null));
+  }
+
+  // ---------------- pairing events into clusters ----------------
+  // Each generator pulse produces one event per source. Events within half an interval of a
+  // cluster's first event join it; clusters close after 1.5 intervals of wall time.
+  function addEvent(e) {
+    events.push(e);
+    if (events.length > 5000) events.shift();
+    logLine(e);
+    const half = S.periodMs / 2;
+    let c = pending.find(c => Math.abs(e.t - c.t0) < half);
+    if (!c) { c = { t0: e.t, ev: {}, opened: performance.now(), dup: false }; pending.push(c); }
+    if (c.ev[e.src]) c.dup = true; else c.ev[e.src] = e;
+  }
+  setInterval(() => {
+    const now = performance.now();
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const c = pending[i];
+      if (now - c.opened < S.periodMs * 1.5) continue;
+      pending.splice(i, 1);
+      const evs = Object.values(c.ev);
+      if (evs.length < 2 || c.dup) continue;
+      if (new Set(evs.map(e => e.marker)).size > 1) { mismatches++; continue; }
+      clusters.push(c);
+      if (clusters.length > 300) clusters.shift();
+    }
+    render();
+  }, 200);
+
+  // ---------------- stats ----------------
+  function robust(arr) {
+    if (!arr.length) return null;
+    const s = [...arr].sort((a, b) => a - b);
+    const med = s[s.length >> 1];
+    const mad = [...arr].map(v => Math.abs(v - med)).sort((a, b) => a - b)[arr.length >> 1] || 0;
+    const keep = arr.filter(v => Math.abs(v - med) <= Math.max(3 * 1.4826 * mad, 2));
+    const mean = keep.reduce((a, b) => a + b, 0) / keep.length;
+    const sd = Math.sqrt(keep.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, keep.length - 1));
+    return { med, mean, sd, n: arr.length, out: arr.length - keep.length, min: s[0], max: s[s.length - 1] };
+  }
+  const rel = (a, b) => clusters.filter(c => c.ev[a] && c.ev[b]).map(c => c.ev[a].t - c.ev[b].t);
+  const fmt = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+  const cal = () => S.calPairMs + S.calRoomMs;
+
+  // Audio vs box 1 with calibration removed: + = audio later than Cam 1
+  const audioVsCam1 = () => robust(rel('A', 'V1'));
+
+  function render() {
+    const F = 1000 / S.vmixFps;
+    const nCams = rois.length;
+    const cams = [];
+    for (let i = 1; i <= nCams; i++) cams.push({ i, s: i === 1 ? { med: 0, mean: 0, sd: 0, n: clusters.filter(c => c.ev.V1).length } : robust(rel('V' + i, 'V1')), av: robust(rel('A', 'V' + i)) });
+    const aRaw = audioVsCam1();
+
+    // table
+    let h = '<tr><th>Source</th><th>n</th><th>Later than Cam 1</th><th>± sd</th><th>Audio later by</th><th>± sd</th></tr>';
+    for (const c of cams) {
+      h += `<tr><td>Cam ${c.i}</td><td>${c.s ? c.s.n : 0}</td><td>${c.s && c.s.n ? fmt(c.s.med) + ' ms' : '–'}</td><td>${c.s && c.s.n > 1 ? c.s.sd.toFixed(1) : '–'}</td>` +
+           `<td>${c.av ? fmt(c.av.med - cal()) + ' ms' : '–'}</td><td>${c.av && c.av.n > 1 ? c.av.sd.toFixed(1) : '–'}</td></tr>`;
+    }
+    const nA = clusters.filter(c => c.ev.A).length;
+    h += `<tr><td>Audio</td><td>${nA}</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`;
+    $('tbl').innerHTML = h;
+
+    // recommendation
+    const MIN = 5;
+    const ready = nCams > 0 && cams.every(c => c.s && c.s.n >= MIN);
+    if (!ready) {
+      $('reco').innerHTML = `<div class="card"><div class="k">Collecting</div><div class="sm">${nCams ? 'Need ' + MIN + ' events on every box (' + cams.map(c => c.s ? c.s.n : 0).join(' / ') + ').' : 'Tap the picture to add a box.'}</div></div>`;
+      $('recoNote').textContent = mismatches ? `${mismatches} events skipped because markers didn't line up. If this keeps happening, lengthen the interval.` : '';
+      return;
+    }
+    const e = cams.map(c => c.s.med);                 // ms each cam is later than Cam 1
+    const slowest = Math.max(...e);
+    const frames = e.map(v => Math.round((slowest - v) / F));
+    let audioMs = null, extra = 0;
+    if (aRaw && aRaw.n >= MIN) {
+      const a = aRaw.med - cal();                       // audio time relative to Cam 1, true
+      audioMs = slowest - a;
+      if (audioMs < 0) { extra = Math.ceil(-audioMs / F); audioMs += extra * F; }
+    }
+    let out = cams.map((c, k) => {
+      const fr = frames[k] + extra;
+      const resid = e[k] + frames[k] * F - slowest;
+      const isRef = fr === 0;
+      return `<div class="card${isRef ? ' ref' : ''}"><div class="k">Cam ${c.i} video delay</div><div class="big">${fr > 0 ? '+' : ''}${fr} fr</div>` +
+             `<div class="sm">${(fr * F).toFixed(0)} ms · left over ${fmt(resid)} ms · sd ${c.s.sd.toFixed(1)}</div></div>`;
+    }).join('');
+    if (audioMs != null) {
+      out += `<div class="card audio"><div class="k">Audio delay (host cam input)</div><div class="big">+${audioMs.toFixed(0)} ms</div><div class="sm">sd ${aRaw.sd.toFixed(1)} · n ${aRaw.n}</div></div>`;
+    }
+    $('reco').innerHTML = out;
+    const notes = [];
+    if (extra) notes.push(`Audio arrives after the video, so every camera gets ${extra} extra frame${extra > 1 ? 's' : ''} and the audio makes up the rest.`);
+    if (!cal()) notes.push('No calibration saved yet, so the audio number includes this phone pair’s and the room’s own delays.');
+    if (audioMs == null) notes.push('No beeps paired yet: audio delay will appear once beeps are heard.');
+    if (mismatches) notes.push(`${mismatches} events skipped (markers didn't line up).`);
+    notes.push('Video delay is in Input Settings › Advanced. Audio delay is in that input’s Audio Settings. Video delay does not move the input’s audio.');
+    $('recoNote').textContent = notes.join(' ');
+  }
+
+  // ---------------- live meters + status ----------------
+  function renderMeters() {
+    let h = '';
+    rois.forEach((r, i) => {
+      const L = r.L || 0;
+      h += `<div class="meter"><span>Cam ${i + 1}</span><div class="bar${r.d.lit ? ' lit' : ''}"><i style="width:${(L / 2.55).toFixed(0)}%"></i></div><span class="v">${L.toFixed(0)}</span></div>`;
+    });
+    const db = audioLevel > 0 ? 20 * Math.log10(audioLevel) : -100;
+    const fdb = audioFloor > 0 ? 20 * Math.log10(audioFloor) : -100;
+    h += `<div class="meter"><span>Mic</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, (db + 60) / 60 * 100)).toFixed(0)}%;background:var(--audio)"></i></div><span class="v">${db.toFixed(0)} dB</span></div>`;
+    $('meters').innerHTML = h;
+    const tr = stream && stream.getVideoTracks()[0];
+    const st = tr ? tr.getSettings() : {};
+    $('status').textContent =
+      `camera   ${st.width || '?'}x${st.height || '?'} @ ${st.frameRate ? (+st.frameRate).toFixed(1) : '?'} fps (measured ${(1000 / frameDt).toFixed(1)}), dropped ${dropped}\n` +
+      `timing   video ${timeSrc}, audio ${audioPath}${actx ? ', ' + actx.sampleRate + ' Hz' : ''}\n` +
+      `beep     floor ${fdb.toFixed(0)} dBFS, trigger at ${(fdb + 20 * Math.log10(S.audioK)).toFixed(0)} dBFS\n` +
+      `events   ${events.length} raw, ${clusters.length} paired, ${mismatches} skipped`;
+  }
+  setInterval(() => { if (running) renderMeters(); }, 150);
+
+  // ---------------- overlay + boxes ----------------
+  function drawOverlay() {
+    const W = ov.clientWidth, H = ov.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (ov.width !== Math.round(W * dpr)) { ov.width = Math.round(W * dpr); ov.height = Math.round(H * dpr); }
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.clearRect(0, 0, W, H);
+    rois.forEach((r, i) => {
+      const x = r.x * W, y = r.y * H, w = r.w * W, h = r.h * H;
+      octx.fillStyle = r.d.lit ? 'rgba(255,204,0,.35)' : 'rgba(0,0,0,0)';
+      octx.fillRect(x, y, w, h);
+      octx.lineWidth = 2; octx.strokeStyle = '#ffcc00'; octx.strokeRect(x, y, w, h);
+      octx.font = '600 14px system-ui'; octx.fillStyle = '#ffcc00';
+      octx.fillText(String(i + 1), x + 4, y > 18 ? y - 5 : y + h + 15);
+    });
+  }
+  ov.addEventListener('click', ev => {
+    const b = ov.getBoundingClientRect();
+    const nx = (ev.clientX - b.left) / b.width, ny = (ev.clientY - b.top) / b.height;
+    const hit = rois.findIndex(r => nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h);
+    if (hit >= 0) rois.splice(hit, 1);
+    else {
+      if (rois.length >= 8) return;
+      const w = $('boxSize').value / 100, h = w * vidAspect;   // square on screen
+      rois.push({ x: Math.min(Math.max(0, nx - w / 2), 1 - w), y: Math.min(Math.max(0, ny - h / 2), Math.max(0, 1 - h)), w, h: Math.min(h, 1), d: {}, L: 0 });
+    }
+    resetStats();
+    drawOverlay();
+  });
+  $('clearBoxes').onclick = () => { rois.length = 0; resetStats(); drawOverlay(); };
+
+  function resetStats() {
+    events.length = 0; pending.length = 0; clusters = []; mismatches = 0;
+    for (const r of rois) r.d = {};
+    $('log').textContent = '';
+    render();
+  }
+  $('resetStats').onclick = resetStats;
+
+  // ---------------- calibration ----------------
+  function showCal() {
+    $('calPairVal').textContent = `current ${fmt(S.calPairMs)} ms`;
+    $('calRoomVal').textContent = `current ${fmt(S.calRoomMs)} ms`;
+  }
+  function measuredAV() {
+    const a = audioVsCam1();
+    if (!a || a.n < 10) { alertInline(`Need at least 10 paired beeps on box 1 (have ${a ? a.n : 0}).`); return null; }
+    return a.med;
+  }
+  $('calPairBtn').onclick = () => {
+    const m = measuredAV(); if (m == null) return;
+    S.calPairMs = +m.toFixed(1); save(); syncFields(); showCal(); resetStats();
+  };
+  $('calRoomBtn').onclick = () => {
+    const m = measuredAV(); if (m == null) return;
+    S.calRoomMs = +(m - S.calPairMs).toFixed(1); save(); syncFields(); showCal(); resetStats();
+  };
+  $('calClear').onclick = () => { S.calPairMs = 0; S.calRoomMs = 0; save(); syncFields(); showCal(); render(); };
+  for (const f of ['calPairMs', 'calRoomMs']) $(f).addEventListener('change', showCal);
+  function alertInline(msg) { $('err').textContent = msg; setTimeout(() => { if ($('err').textContent === msg) $('err').textContent = ''; }, 5000); }
+
+  // ---------------- log + CSV ----------------
+  let t0Log = null;
+  function logLine(e) {
+    if (t0Log == null) t0Log = e.t;
+    const line = `${((e.t - t0Log) / 1000).toFixed(3).padStart(9)}  ${e.src.padEnd(3)} ${e.marker ? 'M' : ' '} ${e.dur != null ? 'dur ' + e.dur.toFixed(0) : 'amp ' + (e.amp || 0).toFixed(3)}\n`;
+    const el = $('log');
+    el.textContent = (line + el.textContent).slice(0, 20000);
+  }
+  $('dlCsv').onclick = () => {
+    const srcs = ['A', ...rois.map((_, i) => 'V' + (i + 1))];
+    let csv = 'cluster,' + srcs.map(s => s + '_ms').join(',') + ',marker\n';
+    clusters.forEach((c, k) => {
+      const ref = c.ev.V1 ? c.ev.V1.t : c.t0;
+      csv += k + ',' + srcs.map(s => c.ev[s] ? (c.ev[s].t - ref).toFixed(2) : '').join(',') + ',' + (Object.values(c.ev)[0].marker ? 1 : 0) + '\n';
+    });
+    csv += '\n# raw events\nsrc,t_ms,marker,dur_ms,amp\n';
+    for (const e of events) csv += `${e.src},${e.t.toFixed(2)},${e.marker ? 1 : 0},${e.dur != null ? e.dur.toFixed(1) : ''},${e.amp != null ? e.amp.toFixed(4) : ''}\n`;
+    csv += `\n# settings\n${Object.entries(S).map(([k, v]) => k + ',' + v).join('\n')}\nframeDt,${frameDt.toFixed(3)}\ntimeSrc,${timeSrc}\naudioPath,${audioPath}\nua,"${navigator.userAgent.replace(/"/g, "'")}"\n`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'av-sync-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  // ---------------- start / stop ----------------
+  $('camBtn').onclick = async () => {
+    if (running) return stop();
+    $('err').textContent = '';
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+      });
+    } catch (e) {
+      $('err').textContent = 'Camera/mic blocked: ' + e.message + (location.protocol !== 'https:' ? ' (this page must be opened over https)' : '');
+      return;
+    }
+    vid.srcObject = stream;
+    try { await vid.play(); } catch (e) {}
+    if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
+    vidAspect = vid.videoWidth / vid.videoHeight;
+    $('viewWrap').style.aspectRatio = `${vid.videoWidth} / ${vid.videoHeight}`;
+    AW = 320; AH = Math.round(320 / vidAspect); work.width = AW; work.height = AH;
+    $('placeholder').hidden = true;
+    try { await startAudio(); } catch (e) { $('err').textContent = 'Audio analysis unavailable: ' + e.message; }
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    running = true; lastFrameT = 0; lastPresented = 0; dropped = 0;
+    $('camBtn').textContent = 'Stop';
+    $('camBtn').classList.remove('primary');
+    schedule();
+  };
+  function stop() {
+    running = false;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    try { actx && actx.close(); } catch (e) {}
+    actx = null; node = null;
+    try { wakeLock && wakeLock.release(); } catch (e) {}
+    $('camBtn').textContent = 'Start camera + mic';
+    $('camBtn').classList.add('primary');
+    $('placeholder').hidden = false;
+  }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && running) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+  });
+
+  window.__avsync = { rois, clusters: () => clusters, events, S: () => S, robust, rel };
+  showCal();
+  render();
+}
+</script>
+</body>
+</html>

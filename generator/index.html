@@ -123,7 +123,8 @@
       <label for="toneMs">Beep length<small>ms</small></label><input id="toneMs" type="number" inputmode="numeric" step="10" min="20">
       <label for="toneHz">Beep pitch<small>Hz</small></label><input id="toneHz" type="number" inputmode="numeric" step="50" min="200">
       <label for="markerHz">Marker pitch<small>Hz, every Nth event</small></label><input id="markerHz" type="number" inputmode="numeric" step="50" min="200">
-      <label for="markerEvery">Marker every<small>events (0 = off)</small></label><input id="markerEvery" type="number" inputmode="numeric" step="1" min="0">
+      <label for="markerEvery">Marker every<small>events (0 = off); marker flash is 3x longer</small></label><input id="markerEvery" type="number" inputmode="numeric" step="1" min="0">
+      <label for="jitterMs">Jitter<small>ms of random delay per event</small></label><input id="jitterMs" type="number" inputmode="numeric" step="5" min="0">
       <label for="volume">Volume<small>0 to 1</small></label><input id="volume" type="number" inputmode="decimal" step="0.05" min="0" max="1">
       <label for="avTrimMs">AV trim<small>ms; + makes the beep later than the flash. From calibration.</small></label><input id="avTrimMs" type="number" inputmode="numeric" step="1">
       <label for="leadFrames">Display lead<small>frames from draw to screen</small></label><input id="leadFrames" type="number" inputmode="decimal" step="0.5" min="0">
@@ -157,7 +158,8 @@
     toneMs: 100,
     toneHz: 1000,
     markerHz: 2000,
-    markerEvery: 5,
+    markerEvery: 5,   // marker = higher beep + flash 3x as long, so the analyzer can pair them
+    jitterMs: 40,     // random extra delay per event so flash phase vs camera frames averages out
     volume: 0.9,
     avTrimMs: 0,      // per-device correction found during calibration
     leadFrames: 1     // rAF frame time -> photons, roughly one refresh
@@ -179,6 +181,7 @@
     S.toneMs = Math.min(Math.max(20, S.toneMs), S.periodMs / 2);
     S.volume = Math.min(Math.max(0, S.volume), 1);
     S.markerEvery = Math.max(0, Math.round(S.markerEvery));
+    S.jitterMs = Math.min(Math.max(0, S.jitterMs), S.periodMs / 10);
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
   }
   fillForm();
@@ -197,7 +200,10 @@
   window.__avsync = { log, S: () => S };
 
   const isMarker = k => S.markerEvery > 0 && k % S.markerEvery === 0;
-  const eventTime = k => t0 + k * S.periodMs;
+  // Repeatable pseudo-random 0..1 per event index
+  const rnd = k => (Math.imul(k + 1, 2654435761) >>> 0) / 4294967296;
+  const eventTime = k => t0 + k * S.periodMs + rnd(k) * S.jitterMs;
+  const flashLen = k => isMarker(k) ? Math.min(3 * S.flashMs, S.periodMs / 3) : S.flashMs;
 
   // ---------- audio ----------
   // Map a performance.now() time to the AudioContext time whose samples
@@ -282,7 +288,7 @@
     const phase = tDisp - eventTime(k);
     // Flash on the exact frame the beep was aimed at (see scheduler)
     const Tf = flashAt.get(k);
-    const on = Tf !== undefined && tDisp >= Tf - half && tDisp < Tf - half + S.flashMs;
+    const on = Tf !== undefined && tDisp >= Tf - half && tDisp < Tf - half + flashLen(k);
 
     if (on !== lastOn) {
       runEl.classList.toggle('on', on);
@@ -365,7 +371,7 @@
       `latency   base ${((ctx.baseLatency || 0) * 1000).toFixed(1)} ms, output ${((ctx.outputLatency || 0) * 1000).toFixed(1)} ms\n` +
       `clock     ${clockPath}\n` +
       `wakeLock  ${wakeLock ? 'held' : 'none'}\n` +
-      `interval  ${S.periodMs} ms, flash ${S.flashMs} ms, trim ${S.avTrimMs} ms`;
+      `interval  ${S.periodMs} ms (+0-${S.jitterMs} jitter), flash ${S.flashMs} ms, trim ${S.avTrimMs} ms`;
   }
   runEl.addEventListener('click', e => {
     if (e.target.closest('#overlay')) return;

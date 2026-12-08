@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>AV Sync Checker</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #07090c; color: #e8ecf1; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 16px 40px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  p { color: #8b95a3; margin: 0 0 22px; }
+  a.big { display: block; padding: 22px 18px; margin: 0 0 14px; border-radius: 14px; text-decoration: none; color: #000; background: #ffcc00; }
+  a.big.alt { background: #111418; color: #e8ecf1; border: 1px solid #262b33; }
+  a.big b { display: block; font-size: 22px; }
+  a.big span { font-size: 14px; opacity: .75; }
+  .foot { font-size: 13px; margin-top: 24px; }
+  .foot a { color: #ffcc00; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AV Sync Checker</h1>
+  <p>Check camera-to-camera and audio-to-video sync for a vMix / NDI show with two phones.</p>
+  <a class="big" href="generator/"><b>Generator</b><span>On stage. Flashes and beeps; hold it up to every camera and near a stage mic.</span></a>
+  <a class="big alt" href="analyzer/"><b>Analyzer</b><span>In the control room. Point it at the multiview; it tells you the delays to add in vMix.</span></a>
+  <p class="foot">Room calibration clips: <a href="test-clips/sync-test-29.97.mov">29.97</a> · <a href="test-clips/sync-test-59.94.mov">59.94</a> (download, then play as a vMix input)</p>
+</main>
+</body>
+</html>
