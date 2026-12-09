@@ -72,6 +72,8 @@
   .cal p { margin: 0; font-size: 13px; color: var(--muted); }
   #log { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); max-height: 260px; overflow: auto; margin: 0 0 12px; white-space: pre; }
   .err { color: var(--warn); }
+  .orient { background: #3a1a10; border: 1px solid var(--warn); color: #ffd9cc; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; }
+  .orient b { color: #fff; }
 </style>
 </head>
 <body>
@@ -80,6 +82,10 @@
     <h1>Sync Analyzer</h1>
     <a href="../generator/">Generator</a>
   </header>
+
+  <div id="orient" class="orient" hidden>
+    <b>Turn this phone sideways.</b> The camera reads the picture one line at a time along its long side. Held upright, side-by-side tiles are captured at different moments, which shows up as a fake 10–30 ms camera offset.
+  </div>
 
   <div id="viewWrap">
     <video id="vid" playsinline muted autoplay></video>
@@ -92,7 +98,7 @@
     <label class="row grow" style="gap:6px;font-size:13px;color:var(--muted)">Box size <input id="boxSize" type="range" min="3" max="60" value="12"></label>
     <button id="clearBoxes">Clear boxes</button>
   </div>
-  <p class="hint">Tap the picture to drop a box on the generator screen in each camera tile, in order: Cam 1, Cam 2… Tap a box to remove it. Keep the tiles in one row on the monitor if you can.</p>
+  <p class="hint"><b>Hold this phone sideways</b> and keep the camera tiles in one row on the monitor. Tap the picture to drop a box on the generator screen in each camera tile, in order: Cam 1, Cam 2… Tap a box to remove it.</p>
   <p id="err" class="hint err"></p>
 
   <section class="panel">
@@ -115,6 +121,7 @@
   <details id="calib">
     <summary>Calibration</summary>
     <div class="cal">
+      <p>Hold both phones the way you will on show day: this one sideways, the generator the same way you'll hold it on stage. Orientation shifts the reading by a few ms.</p>
       <p><b>Device pair:</b> point this phone straight at the generator phone, about 30 cm away, with one box on its screen. After 10 or more events, save. This removes both phones' own screen, speaker, camera and mic delays. Redo it if you change either phone or browser.</p>
       <div class="row"><button id="calPairBtn">Save device pair</button><span id="calPairVal" class="hint" style="margin:0"></span></div>
       <p><b>Room:</b> play the sync test clip in vMix, put one box on its tile, and let the audio come out of the control-room speakers. After 10 or more events, save. This removes the monitor and speaker delay. Redo it if the monitor or speakers change.</p>
@@ -446,6 +453,7 @@
     }
     $('reco').innerHTML = out;
     const notes = [];
+    if (portraitSeen && nCams > 1) notes.push('Some of these readings were taken with the phone upright, so camera offsets may be off by 10–30 ms. Turn it sideways and reset.');
     if (extra) notes.push(`Audio arrives after the video, so every camera gets ${extra} extra frame${extra > 1 ? 's' : ''} and the audio makes up the rest.`);
     if (!cal()) notes.push('No calibration saved yet, so the audio number includes this phone pair’s and the room’s own delays.');
     if (audioMs == null) notes.push('No beeps paired yet: audio delay will appear once beeps are heard.');
@@ -507,6 +515,7 @@
 
   function resetStats() {
     events.length = 0; pending.length = 0; clusters = []; mismatches = 0;
+    portraitSeen = running && isPortrait();
     for (const r of rois) r.d = {};
     $('log').textContent = '';
     render();
@@ -559,6 +568,34 @@
     document.body.appendChild(a); a.click(); a.remove();
   };
 
+  // ---------------- orientation ----------------
+  // Phone camera sensors read out along their long side, so only a sideways phone
+  // captures a row of multiview tiles at the same instant.
+  const portraitMQ = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+  let portraitSeen = false;
+  const isPortrait = () => portraitMQ.matches;
+  function checkOrientation() {
+    $('orient').hidden = !isPortrait();
+    if (isPortrait() && running) portraitSeen = true;
+  }
+  portraitMQ.addEventListener ? portraitMQ.addEventListener('change', checkOrientation) : portraitMQ.addListener(checkOrientation);
+  checkOrientation();
+
+  function applyVideoSize() {
+    vidAspect = vid.videoWidth / vid.videoHeight;
+    $('viewWrap').style.aspectRatio = `${vid.videoWidth} / ${vid.videoHeight}`;
+    AW = 320; AH = Math.round(320 / vidAspect); work.width = AW; work.height = AH;
+  }
+  // Rotating the phone swaps the camera frame's width and height, so the boxes no longer sit on the tiles
+  vid.addEventListener('resize', () => {
+    if (!running || !vid.videoWidth) return;
+    const a = vid.videoWidth / vid.videoHeight;
+    if (Math.abs(a - vidAspect) < 0.01) return;
+    applyVideoSize();
+    if (rois.length) { rois.length = 0; alertInline('Phone rotated, so the boxes were cleared. Tap them again.'); }
+    resetStats(); drawOverlay();
+  });
+
   // ---------------- start / stop ----------------
   $('camBtn').onclick = async () => {
     if (running) return stop();
@@ -575,13 +612,12 @@
     vid.srcObject = stream;
     try { await vid.play(); } catch (e) {}
     if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
-    vidAspect = vid.videoWidth / vid.videoHeight;
-    $('viewWrap').style.aspectRatio = `${vid.videoWidth} / ${vid.videoHeight}`;
-    AW = 320; AH = Math.round(320 / vidAspect); work.width = AW; work.height = AH;
+    applyVideoSize();
     $('placeholder').hidden = true;
     try { await startAudio(); } catch (e) { $('err').textContent = 'Audio analysis unavailable: ' + e.message; }
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
     running = true; lastFrameT = 0; lastPresented = 0; dropped = 0;
+    portraitSeen = isPortrait();
     $('camBtn').textContent = 'Stop';
     $('camBtn').classList.remove('primary');
     schedule();

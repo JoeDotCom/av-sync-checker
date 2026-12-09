@@ -11,10 +11,15 @@ Plain HTML/JS, no build step. Camera, mic and wake lock need **HTTPS**, so use G
 ## Show-day workflow
 
 1. **Generator** on a phone or iPad: tap Start. Hold it where all cameras see the screen, with the speaker close to a stage mic that feeds the audio board.
-2. **Analyzer** on a second phone: Start camera + mic, then point it at the multiview. Tap the generator's screen in each camera tile (Cam 1, Cam 2, …). Keep those tiles in **one horizontal row** on the monitor: the screen and the phone camera both scan top to bottom, so tiles at different heights read a few ms apart.
+2. **Analyzer** on a second phone, **held sideways**: Start camera + mic, then point it at the multiview. Tap the generator's screen in each camera tile (Cam 1, Cam 2, …). Keep those tiles in **one horizontal row** on the monitor (see Orientation).
 3. After 5 or more events per box, the analyzer shows **frames to add per camera** and **ms to add to audio**. Enter them in vMix, reset, and confirm it reads about 0.
 
 vMix notes: video delay is in Input Settings › Advanced (whole frames). Audio delay is in the input's Audio Settings (ms). **Video delay does not delay that input's audio.** With board audio entering on the host camera's XLR, the audio delay goes on that camera's input.
+
+## Orientation
+
+- **Analyzer: always sideways (landscape).** Phone camera sensors use a rolling shutter that reads lines along the sensor's long side. Sideways, the read sweeps top to bottom across the monitor, the same direction the monitor itself redraws, so tiles in one horizontal row are captured together. Upright, the sweep runs left to right, and side-by-side tiles are captured 10–30 ms apart. That shows up as a fake camera offset. The page shows a warning while the phone is upright, notes it on the results, and clears the boxes if the phone is rotated mid-run, since the frame dimensions change.
+- **Generator: either way.** The flash fills the screen. Choose whatever makes the screen largest in all camera shots and puts the speaker nearest the stage mic. Hold it the same way you did during device-pair calibration, because its position in the analyzer's frame shifts the reading by a few ms.
 
 ## Calibration
 
